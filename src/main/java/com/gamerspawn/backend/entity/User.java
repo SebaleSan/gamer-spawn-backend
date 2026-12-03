@@ -69,27 +69,4 @@ public class User implements UserDetails {
 public Collection<? extends GrantedAuthority> getAuthorities() {
     return List.of(new SimpleGrantedAuthority(role));
 }
-
-@Override
-public boolean isAccountNonExpired() {
-
-    throw new UnsupportedOperationException("Unimplemented method 'isAccountNonExpired'");
-}
-
-@Override
-public boolean isAccountNonLocked() {
-    throw new UnsupportedOperationException("Unimplemented method 'isAccountNonLocked'");
-}
-
-@Override
-public boolean isCredentialsNonExpired() {
-    throw new UnsupportedOperationException("Unimplemented method 'isCredentialsNonExpired'");
-}
-
-@Override
-public boolean isEnabled() {
-    throw new UnsupportedOperationException("Unimplemented method 'isEnabled'");
-}
-
-
 }
