@@ -1,221 +1,140 @@
 package com.gamerspawn.backend.config;
 
-
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Component;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.LocalTime;
 import com.gamerspawn.backend.entity.Event;
 import com.gamerspawn.backend.entity.EventMedia;
 import com.gamerspawn.backend.entity.User;
 import com.gamerspawn.backend.repository.EventMediaRepository;
 import com.gamerspawn.backend.repository.EventRepository;
 import com.gamerspawn.backend.repository.UserRepository;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.json.JsonMapper;
 
 @Component
 public class DataSeeder implements ApplicationRunner {
+
+    private static final String EVENTS_FILE = "seed/events.json";
 
     private final UserRepository userRepository;
     private final EventRepository eventRepository;
     private final EventMediaRepository eventMediaRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JsonMapper jsonMapper;
+    private final String adminPassword;
+    private final String user1Password;
+    private final String user2Password;
 
     public DataSeeder(
             UserRepository userRepository,
             EventRepository eventRepository,
             EventMediaRepository eventMediaRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            JsonMapper jsonMapper,
+            @Value("${app.seed.admin-password}") String adminPassword,
+            @Value("${app.seed.user1-password}") String user1Password,
+            @Value("${app.seed.user2-password}") String user2Password) {
         this.userRepository = userRepository;
         this.eventRepository = eventRepository;
         this.eventMediaRepository = eventMediaRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jsonMapper = jsonMapper;
+        this.adminPassword = adminPassword;
+        this.user1Password = user1Password;
+        this.user2Password = user2Password;
     }
 
-    @Override
-    public void run(ApplicationArguments args) {
-        createUserIfAbsent("admin", "admin@correo.cl", "admin", "ROLE_ADMIN");
-        createUserIfAbsent("user1", "user1@correo.cl", "user1", "ROLE_USER");
-        createUserIfAbsent("user2", "user2@correo.cl", "user2", "ROLE_USER");
-
-        createEventIfAbsent(
-                "Copa Nacional de eSports",
-                LocalDate.of(2026, 11, 29),
-                "Movistar Arena, Santiago",
-                "Torneo eSports",
-                "EA Sports FC 26",
-                "Torneo",
-                "Chile",
-                "Santiago",
-                "PRESENCIAL",
-                LocalTime.of(18, 0),
-                null,
-                "Competencia nacional con equipos profesionales y finales en vivo.",
-                "GamerSpawn Chile",
-                "Tener cuenta activa y equipo inscrito antes del evento.",
-                "Inscripciones hasta el 20 de noviembre en la plataforma GamerSpawn.",
-                "/images/events/6a9c6c917ffebef7796971aa_ZONA-GAMER-INICIO.jpg");
-        createEventIfAbsent(
-                "Santiago Gaming Fest",
-                LocalDate.of(2026, 11, 15),
-                "Espacio Riesco, Santiago",
-                "Festival gamer",
-                "League of Legends",
-                "Festival",
-                "Chile",
-                "Santiago",
-                "PRESENCIAL",
-                LocalTime.of(10, 0),
-                null,
-                "Festival con torneos, cosplay, invitados y novedades de la industria.",
-                "GamerSpawn Producciones",
-                "Presentar entrada y respetar las normas del recinto.",
-                "Entradas disponibles desde el 1 de noviembre.",
-                "/images/events/organizar-evento-gaming.jpg");
-        createEventIfAbsent(
-                "Game Jam Chile",
-                LocalDate.of(2026, 12, 13),
-                "Online",
-                "Game jam",
-                "Unity",
-                "Desarrollo",
-                "Chile",
-                "Online",
-                "ONLINE",
-                LocalTime.of(9, 0),
-                "https://meet.example.com/game-jam-chile",
-                "Desafío de desarrollo de videojuegos con equipos de todo Chile.",
-                "Indie Devs Chile",
-                "Equipo de 2 a 5 personas y conocimientos básicos de Unity.",
-                "Registro gratuito hasta el 10 de diciembre mediante GamerSpawn.",
-                "/images/events/300-nodonueve-imagen.webp");
-        createEventIfAbsent(
-                "Cosplay Fest Chile",
-                LocalDate.of(2026, 12, 20),
-                "Estación Mapocho, Santiago",
-                "Cosplay",
-                "Múltiples juegos",
-                "Cosplay",
-                "Chile",
-                "Santiago",
-                "PRESENCIAL",
-                LocalTime.of(11, 0),
-                null,
-                "Jornada dedicada al cosplay, concursos y comunidad gamer.",
-                "Cosplay Fest Chile",
-                "El cosplay debe respetar las reglas de convivencia del evento.",
-                "Inscripción para concursos en el acceso del recinto.",
-                "/images/events/e6e6d1_87f0220d52334452bea9a7cecbd722b3~mv2.png");
-        createEventIfAbsent(
-                "LAN Party Valparaíso",
-                LocalDate.of(2026, 11, 8),
-                "Valparaíso",
-                "LAN Party",
-                "Counter-Strike 2",
-                "Competencia",
-                "Chile",
-                "Valparaíso",
-                "PRESENCIAL",
-                LocalTime.of(20, 0),
-                null,
-                "Encuentro presencial de 24 horas con partidas, competencias y comunidad.",
-                "Valpo Gaming Club",
-                "Llevar computador o consola y contar con inscripción confirmada.",
-                "Cupos limitados; inscripción previa obligatoria.",
-                "/images/events/DSC6686.jpg");
-        createEventIfAbsent(
-                "Torneo Indie Games",
-                LocalDate.of(2026, 11, 22),
-                "Concepción",
-                "Torneo y demos",
-                "Hollow Knight",
-                "Indie",
-                "Chile",
-                "Concepción",
-                "PRESENCIAL",
-                LocalTime.of(14, 0),
-                null,
-                "Torneo de videojuegos independientes con demostraciones de desarrolladores locales.",
-                "Indie Games Concepción",
-                "Participación abierta para mayores de doce años.",
-                "Registro gratuito en el recinto hasta completar cupos.",
-                "/images/events/FOTOS-BARBB-1.jpg");
-        createEventIfAbsent(
-                "Retro Arcade Night",
-                LocalDate.of(2026, 12, 6),
-                "La Serena",
-                "Noche temática",
-                "Street Fighter II",
-                "Retro",
-                "Chile",
-                "La Serena",
-                "PRESENCIAL",
-                LocalTime.of(19, 30),
-                null,
-                "Experiencia retro con clásicos arcade de los años 80 y 90.",
-                "Retro Club La Serena",
-                "Actividad familiar; no se requiere experiencia previa.",
-                "Entrada general disponible en la puerta del evento.",
-                "/images/events/captura-de-pantalla-2023-09-15-a-las-19.56.10.png");
-    }
-
-    private void createUserIfAbsent(String username, String email, String password, String role) {
-        if (userRepository.findByUsername(username) == null) {
-            User user = new User();
-            user.setUsername(username);
-            user.setEmail(email);
-            user.setPassword(passwordEncoder.encode(password));
-            user.setRole(role);
-            userRepository.save(user);
-        }
-    }
-
-    private void createEventIfAbsent(
+    record SeedEvent(
             String title,
             LocalDate eventDate,
+            LocalTime eventTime,
             String location,
+            String accessLink,
             String eventType,
             String videoGame,
             String category,
             String country,
             String city,
             String modality,
-            LocalTime eventTime,
-            String accessLink,
             String description,
             String organizer,
             String participationRequirements,
             String registrationInformation,
             String imageUrl) {
-        Event existingEvent = null;
-        for (Event event : eventRepository.findAll()) {
-            if (title.equals(event.getTitle())) {
-                existingEvent = event;
-                break;
-            }
+    }
+
+    @Override
+    public void run(ApplicationArguments args) {
+        createUserIfAbsent("admin", "admin@correo.cl", adminPassword, "ROLE_ADMIN");
+        createUserIfAbsent("user1", "user1@correo.cl", user1Password, "ROLE_USER");
+        createUserIfAbsent("user2", "user2@correo.cl", user2Password, "ROLE_USER");
+
+        List<Event> existingEvents = toList(eventRepository.findAll());
+        for (SeedEvent seedEvent : readSeedEvents()) {
+            createEventIfAbsent(seedEvent, existingEvents);
+        }
+    }
+
+    private void createUserIfAbsent(String username, String email, String password, String role) {
+        if (userRepository.findByUsername(username) != null) {
+            return;
+        }
+        if (password == null || password.isBlank()) {
+            throw new IllegalStateException("The seed password for " + username + " must not be blank.");
         }
 
-        Event event = existingEvent == null ? new Event() : existingEvent;
-        event.setTitle(title);
-        event.setEventDate(eventDate);
-        event.setEventTime(eventTime);
-        event.setLocation(location);
-        event.setAccessLink(accessLink);
-        event.setEventType(eventType);
-        event.setVideoGame(videoGame);
-        event.setCategory(category);
-        event.setCountry(country);
-        event.setCity(city);
-        event.setModality(modality);
-        event.setDescription(description);
-        event.setOrganizer(organizer);
-        event.setParticipationRequirements(participationRequirements);
-        event.setRegistrationInformation(registrationInformation);
-        event.setImageUrl(imageUrl);
+        User user = new User();
+        user.setUsername(username);
+        user.setEmail(email);
+        user.setPassword(passwordEncoder.encode(password));
+        user.setRole(role);
+        userRepository.save(user);
+    }
+
+    private List<SeedEvent> readSeedEvents() {
+        try (InputStream input = new ClassPathResource(EVENTS_FILE).getInputStream()) {
+            return List.of(jsonMapper.readValue(input, SeedEvent[].class));
+        } catch (IOException exception) {
+            throw new UncheckedIOException("Could not read " + EVENTS_FILE, exception);
+        }
+    }
+
+    private void createEventIfAbsent(SeedEvent seedEvent, List<Event> existingEvents) {
+        Event event = existingEvents.stream()
+                .filter(existing -> seedEvent.title().equals(existing.getTitle()))
+                .findFirst()
+                .orElseGet(Event::new);
+
+        event.setTitle(seedEvent.title());
+        event.setEventDate(seedEvent.eventDate());
+        event.setEventTime(seedEvent.eventTime());
+        event.setLocation(seedEvent.location());
+        event.setAccessLink(seedEvent.accessLink());
+        event.setEventType(seedEvent.eventType());
+        event.setVideoGame(seedEvent.videoGame());
+        event.setCategory(seedEvent.category());
+        event.setCountry(seedEvent.country());
+        event.setCity(seedEvent.city());
+        event.setModality(seedEvent.modality());
+        event.setDescription(seedEvent.description());
+        event.setOrganizer(seedEvent.organizer());
+        event.setParticipationRequirements(seedEvent.participationRequirements());
+        event.setRegistrationInformation(seedEvent.registrationInformation());
+        event.setImageUrl(seedEvent.imageUrl());
+
         Event savedEvent = eventRepository.save(event);
-        createPhotoIfAbsent(savedEvent, imageUrl);
+        createPhotoIfAbsent(savedEvent, seedEvent.imageUrl());
     }
 
     private void createPhotoIfAbsent(Event event, String url) {
@@ -229,5 +148,11 @@ public class DataSeeder implements ApplicationRunner {
         photo.setUrl(url);
         photo.setCreatedAt(LocalDateTime.now());
         eventMediaRepository.save(photo);
+    }
+
+    private static List<Event> toList(Iterable<Event> events) {
+        List<Event> list = new ArrayList<>();
+        events.forEach(list::add);
+        return list;
     }
 }

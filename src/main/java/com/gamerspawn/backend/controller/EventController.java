@@ -1,5 +1,7 @@
 package com.gamerspawn.backend.controller;
 
+import static com.gamerspawn.backend.controller.ControllerSupport.requireUser;
+
 import com.gamerspawn.backend.entity.Event;
 import com.gamerspawn.backend.entity.User;
 import com.gamerspawn.backend.repository.EventRepository;
@@ -11,7 +13,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,7 +22,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api")
@@ -110,12 +110,7 @@ public class EventController {
             throw SafeUrls.badRequest("Los datos del evento son obligatorios.");
         }
 
-        User user = userRepository.findByUsername(authentication.getName());
-        if (user == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Usuario no encontrado.");
-        }
+        User user = requireUser(userRepository, authentication);
 
         if (request.eventDate() == null || request.eventDate().isBefore(LocalDate.now())) {
             throw SafeUrls.badRequest("La fecha del evento es obligatoria y no puede ser anterior a hoy.");
