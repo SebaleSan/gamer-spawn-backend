@@ -29,21 +29,34 @@ No es necesario instalar Java ni MySQL.
    `gamer-spawn-main` a `gamer-spawn`. Otra opción es mantener el nombre y
    agregar `FRONTEND_DIR=../gamer-spawn-main` al archivo `.env`.
 
-2. Crear el archivo `.env` con una contraseña de base de datos y una clave JWT
-   aleatorias.
+2. Crear el archivo `.env` con valores aleatorios para la contraseña de la base
+   de datos, la clave JWT y las contraseñas de los usuarios de prueba.
 
    PowerShell:
 
    ```powershell
    $bytes = New-Object byte[] 64
    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-   "DB_PASSWORD=$([guid]::NewGuid().ToString('N'))`nJWT_SECRET=$([Convert]::ToBase64String($bytes))" | Set-Content .env -Encoding ascii
+   function New-Secret { [guid]::NewGuid().ToString('N').Substring(0, 16) }
+   @(
+       "DB_PASSWORD=$(New-Secret)"
+       "JWT_SECRET=$([Convert]::ToBase64String($bytes))"
+       "SEED_ADMIN_PASSWORD=$(New-Secret)"
+       "SEED_USER1_PASSWORD=$(New-Secret)"
+       "SEED_USER2_PASSWORD=$(New-Secret)"
+   ) | Set-Content .env -Encoding ascii
    ```
 
    Linux o macOS:
 
    ```bash
-   printf "DB_PASSWORD=%s\nJWT_SECRET=%s\n" "$(openssl rand -hex 16)" "$(openssl rand -base64 64 | tr -d '\n')" > .env
+   {
+     printf "DB_PASSWORD=%s\n" "$(openssl rand -hex 16)"
+     printf "JWT_SECRET=%s\n" "$(openssl rand -base64 64 | tr -d '\n')"
+     printf "SEED_ADMIN_PASSWORD=%s\n" "$(openssl rand -hex 8)"
+     printf "SEED_USER1_PASSWORD=%s\n" "$(openssl rand -hex 8)"
+     printf "SEED_USER2_PASSWORD=%s\n" "$(openssl rand -hex 8)"
+   } > .env
    ```
 
    `.env.example` muestra las variables requeridas. Git ignora el archivo `.env`.
@@ -59,13 +72,19 @@ No es necesario instalar Java ni MySQL.
    automáticamente.
 
 4. Abrir http://localhost:8080 e iniciar sesión con uno de los usuarios de
-   prueba.
+   prueba. Sus contraseñas son las que quedaron en el archivo `.env`
+   (`Get-Content .env` en PowerShell o `cat .env` en Linux y macOS).
 
-| Usuario | Contraseña | Rol |
+| Usuario | Rol | Variable con la contraseña |
 |---|---|---|
-| `admin` | `admin` | `ROLE_ADMIN` |
-| `user1` | `user1` | `ROLE_USER` |
-| `user2` | `user2` | `ROLE_USER` |
+| `admin` | `ROLE_ADMIN` | `SEED_ADMIN_PASSWORD` |
+| `user1` | `ROLE_USER` | `SEED_USER1_PASSWORD` |
+| `user2` | `ROLE_USER` | `SEED_USER2_PASSWORD` |
+
+Los usuarios de prueba se crean solo si no existen. Si la base de datos ya los
+tenía de una ejecución anterior, conservan su contraseña original; para
+recrearlos con las contraseñas del `.env`, ejecutar `docker compose down -v`
+antes de iniciar.
 
 También se pueden crear cuentas nuevas desde la página de registro.
 
@@ -78,25 +97,39 @@ Los puertos `8080` y `8081` deben estar libres antes de iniciar.
 
 Requisitos: Java 21 y Docker (para MySQL).
 
-1. Iniciar MySQL:
-
-   ```powershell
-   docker run --name mysql-gamerspawn -e MYSQL_ROOT_PASSWORD=password -e MYSQL_DATABASE=gamerspawn -p 3306:3306 -d mysql:8.4
-   ```
-
-   Si el contenedor ya existe, iniciarlo con `docker start mysql-gamerspawn`.
-   La contraseña debe coincidir con `spring.datasource.password` en
-   `src/main/resources/application.properties`.
-
-2. Crear la variable de entorno `JWT_SECRET` para el usuario actual:
+1. Crear las variables de entorno del usuario actual con valores aleatorios:
 
    ```powershell
    $bytes = New-Object byte[] 64
    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
-   [Environment]::SetEnvironmentVariable("JWT_SECRET", [Convert]::ToBase64String($bytes), "User")
+   function New-Secret { [guid]::NewGuid().ToString('N').Substring(0, 16) }
+   $variables = @{
+       DB_USERNAME = "gamerspawn"
+       DB_PASSWORD = New-Secret
+       JWT_SECRET = [Convert]::ToBase64String($bytes)
+       SEED_ADMIN_PASSWORD = New-Secret
+       SEED_USER1_PASSWORD = New-Secret
+       SEED_USER2_PASSWORD = New-Secret
+   }
+   $variables.GetEnumerator() | ForEach-Object {
+       [Environment]::SetEnvironmentVariable($_.Key, $_.Value, "User")
+   }
    ```
 
-   Después, abrir una terminal nueva para que la variable se cargue.
+   Después, abrir una terminal nueva para que las variables se carguen. Las
+   contraseñas de los usuarios de prueba se pueden consultar con
+   `$env:SEED_ADMIN_PASSWORD`, `$env:SEED_USER1_PASSWORD` y
+   `$env:SEED_USER2_PASSWORD`.
+
+2. Iniciar MySQL con un usuario dedicado para la aplicación:
+
+   ```powershell
+   docker run --name mysql-gamerspawn -e MYSQL_DATABASE=gamerspawn -e MYSQL_USER=$env:DB_USERNAME -e MYSQL_PASSWORD=$env:DB_PASSWORD -e MYSQL_RANDOM_ROOT_PASSWORD=yes -p 3306:3306 -d mysql:8.4
+   ```
+
+   Si el contenedor ya existe, iniciarlo con `docker start mysql-gamerspawn`.
+   La URL de conexión por defecto es `jdbc:mysql://localhost:3306/gamerspawn`
+   y se puede cambiar con la variable `DB_URL`.
 
 3. Ejecutar el backend:
 
@@ -112,7 +145,7 @@ los eventos de ejemplo. Elimina todas las tablas, incluidos los usuarios, los
 comentarios y las valoraciones:
 
 ```powershell
-Get-Content database\gamerspawn.sql | docker exec -i mysql-gamerspawn mysql -uroot -ppassword
+Get-Content database\gamerspawn.sql | docker exec -i mysql-gamerspawn mysql -u"$env:DB_USERNAME" -p"$env:DB_PASSWORD"
 ```
 
 ## API
@@ -137,7 +170,8 @@ Requieren el encabezado `Authorization: Bearer <token>`.
 | `GET` | `/api/private/events/mine` | Eventos creados por el usuario actual |
 | `POST` | `/api/private/events` | Crea un evento |
 | `GET`, `POST` | `/api/private/events/{eventId}/comments` | Lista o agrega comentarios. Cuerpo JSON `content` |
-| `PUT`, `DELETE` | `/api/private/events/{eventId}/comments/{commentId}` | Edita o elimina un comentario (autor o administrador) |
+| `PUT` | `/api/private/events/{eventId}/comments/{commentId}` | Edita un comentario (solo el autor). Cuerpo JSON `content` |
+| `DELETE` | `/api/private/events/{eventId}/comments/{commentId}` | Elimina un comentario (autor o administrador, para moderar contenido ofensivo) |
 | `GET`, `PUT`, `DELETE` | `/api/private/events/{eventId}/rating` | Obtiene, asigna o elimina la valoración del usuario. Cuerpo JSON `score` (1 a 5) |
 | `GET`, `POST` | `/api/private/events/{eventId}/media` | Lista o agrega la URL de una foto o un video. Cuerpo JSON `type` (`PHOTO` o `VIDEO`) y `url` (https) |
 | `DELETE` | `/api/private/events/{eventId}/media/{mediaId}` | Elimina una foto o un video (autor o administrador) |
@@ -147,6 +181,7 @@ Las rutas bajo `/api/admin/**` requieren el rol `ROLE_ADMIN`.
 ### Ejemplo con Postman
 
 1. `POST http://localhost:8081/login` con un cuerpo `x-www-form-urlencoded`:
-   `user=admin` y `encryptedPass=admin`. Copiar el token de la respuesta.
+   `user=admin` y `encryptedPass=<valor de SEED_ADMIN_PASSWORD>`. Copiar el
+   token de la respuesta.
 2. `GET http://localhost:8081/api/private/events` con
    **Authorization > Bearer Token** configurado con ese token.
