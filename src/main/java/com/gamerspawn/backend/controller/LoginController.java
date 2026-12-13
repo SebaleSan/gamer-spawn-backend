@@ -27,7 +27,7 @@ public class LoginController {
         this.passwordEncoder = passwordEncoder;
     }
 
-        @PostMapping("/login")
+    @PostMapping("/login")
     public ResponseEntity<String> login(
             @RequestParam("user") String username,
             @RequestParam("encryptedPass") String encryptedPass) {
