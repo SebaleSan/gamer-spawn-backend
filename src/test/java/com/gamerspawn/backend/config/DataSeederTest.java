@@ -20,10 +20,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 class DataSeederTest {
@@ -40,11 +40,19 @@ class DataSeederTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
-    @InjectMocks
     private DataSeeder dataSeeder;
 
     @BeforeEach
-    void returnSavedEvents() {
+    void createSeeder() {
+        dataSeeder = new DataSeeder(
+                userRepository,
+                eventRepository,
+                eventMediaRepository,
+                passwordEncoder,
+                JsonMapper.builder().build(),
+                "admin-secret",
+                "user1-secret",
+                "user2-secret");
         when(eventRepository.save(any(Event.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
@@ -60,9 +68,9 @@ class DataSeederTest {
         assertThat(savedUsers.getAllValues())
                 .extracting(User::getUsername, User::getPassword, User::getRole)
                 .containsExactly(
-                        tuple("admin", "encoded-admin", "ROLE_ADMIN"),
-                        tuple("user1", "encoded-user1", "ROLE_USER"),
-                        tuple("user2", "encoded-user2", "ROLE_USER"));
+                        tuple("admin", "encoded-admin-secret", "ROLE_ADMIN"),
+                        tuple("user1", "encoded-user1-secret", "ROLE_USER"),
+                        tuple("user2", "encoded-user2-secret", "ROLE_USER"));
     }
 
     @Test

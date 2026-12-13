@@ -20,10 +20,13 @@ services:
   backend:
     build: .
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/gamerspawn
-      SPRING_DATASOURCE_USERNAME: gamerspawn
-      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in .env}
+      DB_URL: jdbc:mysql://mysql:3306/gamerspawn
+      DB_USERNAME: gamerspawn
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in .env}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set in .env}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?SEED_ADMIN_PASSWORD must be set in .env}
+      SEED_USER1_PASSWORD: ${SEED_USER1_PASSWORD:?SEED_USER1_PASSWORD must be set in .env}
+      SEED_USER2_PASSWORD: ${SEED_USER2_PASSWORD:?SEED_USER2_PASSWORD must be set in .env}
     ports:
       - "8081:8081"
     depends_on:
