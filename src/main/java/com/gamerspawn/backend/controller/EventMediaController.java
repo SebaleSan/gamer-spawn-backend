@@ -1,5 +1,10 @@
 package com.gamerspawn.backend.controller;
 
+import static com.gamerspawn.backend.controller.ControllerSupport.isAdmin;
+import static com.gamerspawn.backend.controller.ControllerSupport.notFound;
+import static com.gamerspawn.backend.controller.ControllerSupport.requireEvent;
+import static com.gamerspawn.backend.controller.ControllerSupport.requireUser;
+
 import com.gamerspawn.backend.entity.Event;
 import com.gamerspawn.backend.entity.EventMedia;
 import com.gamerspawn.backend.entity.EventMedia.MediaType;
@@ -14,9 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,7 +27,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 
 @RestController
@@ -65,7 +67,7 @@ public class EventMediaController {
 
     @GetMapping
     public List<MediaResponse> getMedia(@PathVariable Long eventId) {
-        findEvent(eventId);
+        requireEvent(eventRepository, eventId);
         return mediaRepository.findByEventIdOrderByCreatedAtAsc(eventId)
                 .stream()
                 .map(this::toMediaResponse)
@@ -81,8 +83,8 @@ public class EventMediaController {
             throw SafeUrls.badRequest("El tipo debe ser PHOTO o VIDEO.");
         }
         String url = normalizeUrl(request.type(), request.url());
-        Event event = findEvent(eventId);
-        User user = findUser(authentication);
+        Event event = requireEvent(eventRepository, eventId);
+        User user = requireUser(userRepository, authentication);
 
         EventMedia media = new EventMedia();
         media.setEvent(event);
@@ -99,13 +101,11 @@ public class EventMediaController {
             @PathVariable Long eventId,
             @PathVariable Long mediaId,
             Authentication authentication) {
-        findEvent(eventId);
+        requireEvent(eventRepository, eventId);
 
         EventMedia media = mediaRepository.findByIdAndEventId(mediaId, eventId)
                 .filter(found -> canDelete(found, authentication))
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Contenido no encontrado."));
+                .orElseThrow(() -> notFound("Contenido no encontrado."));
 
         mediaRepository.delete(media);
     }
@@ -143,30 +143,10 @@ public class EventMediaController {
         return videoId;
     }
 
-    private boolean canDelete(EventMedia media, Authentication authentication) {
-        boolean isAdmin = authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .anyMatch("ROLE_ADMIN"::equals);
+    private static boolean canDelete(EventMedia media, Authentication authentication) {
         boolean isOwner = media.getUser() != null
                 && media.getUser().getUsername().equals(authentication.getName());
-        return isAdmin || isOwner;
-    }
-
-    private Event findEvent(Long eventId) {
-        return eventRepository.findById(eventId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Evento no encontrado."));
-    }
-
-    private User findUser(Authentication authentication) {
-        User user = userRepository.findByUsername(authentication.getName());
-        if (user == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Usuario no encontrado.");
-        }
-        return user;
+        return isAdmin(authentication) || isOwner;
     }
 
     private MediaResponse toMediaResponse(EventMedia media) {

@@ -1,5 +1,10 @@
 package com.gamerspawn.backend.controller;
 
+import static com.gamerspawn.backend.controller.ControllerSupport.notFound;
+import static com.gamerspawn.backend.controller.ControllerSupport.requireEvent;
+import static com.gamerspawn.backend.controller.ControllerSupport.requireUser;
+
+import com.gamerspawn.backend.entity.Event;
 import com.gamerspawn.backend.entity.EventRating;
 import com.gamerspawn.backend.entity.User;
 import com.gamerspawn.backend.repository.EventRatingRepository;
@@ -47,7 +52,7 @@ public class EventRatingController {
     public RatingResponse getRating(
             @PathVariable Long eventId,
             Authentication authentication) {
-        findEvent(eventId);
+        requireEvent(eventRepository, eventId);
 
         Integer myScore = ratingRepository
                 .findByEventIdAndUserUsername(
@@ -76,17 +81,8 @@ public class EventRatingController {
                     "La valoración debe estar entre 1 y 5.");
         }
 
-        var event = eventRepository.findById(eventId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Evento no encontrado."));
-
-        User user = userRepository.findByUsername(authentication.getName());
-        if (user == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Usuario no encontrado.");
-        }
+        Event event = requireEvent(eventRepository, eventId);
+        User user = requireUser(userRepository, authentication);
 
         LocalDateTime now = LocalDateTime.now();
         EventRating rating = ratingRepository
@@ -113,15 +109,13 @@ public class EventRatingController {
     public RatingResponse deleteRating(
             @PathVariable Long eventId,
             Authentication authentication) {
-        findEvent(eventId);
+        requireEvent(eventRepository, eventId);
 
         EventRating rating = ratingRepository
                 .findByEventIdAndUserUsername(
                         eventId,
                         authentication.getName())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "No existe una valoración del usuario."));
+                .orElseThrow(() -> notFound("No existe una valoración del usuario."));
 
         ratingRepository.delete(rating);
 
@@ -129,12 +123,5 @@ public class EventRatingController {
                 ratingRepository.findAverageScoreByEventId(eventId),
                 ratingRepository.countByEventId(eventId),
                 null);
-    }
-
-    private void findEvent(Long eventId) {
-        eventRepository.findById(eventId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Evento no encontrado."));
     }
 }
