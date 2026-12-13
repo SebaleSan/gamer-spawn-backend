@@ -1,5 +1,10 @@
 package com.gamerspawn.backend.controller;
 
+import static com.gamerspawn.backend.controller.ControllerSupport.isAdmin;
+import static com.gamerspawn.backend.controller.ControllerSupport.notFound;
+import static com.gamerspawn.backend.controller.ControllerSupport.requireEvent;
+import static com.gamerspawn.backend.controller.ControllerSupport.requireUser;
+
 import com.gamerspawn.backend.entity.Event;
 import com.gamerspawn.backend.entity.EventComment;
 import com.gamerspawn.backend.entity.User;
@@ -23,6 +28,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/private/events/{eventId}/comments")
 public class EventCommentController {
+
+    private static final String COMMENT_NOT_FOUND = "Comentario no encontrado.";
 
     private final EventRepository eventRepository;
     private final UserRepository userRepository;
@@ -50,7 +57,7 @@ public class EventCommentController {
 
     @GetMapping
     public List<CommentResponse> getComments(@PathVariable Long eventId) {
-        findEvent(eventId);
+        requireEvent(eventRepository, eventId);
         return commentRepository.findByEventIdOrderByCreatedAtDesc(eventId)
                 .stream()
                 .map(this::toCommentResponse)
@@ -63,8 +70,8 @@ public class EventCommentController {
             @RequestBody CommentRequest request,
             Authentication authentication) {
         String content = validateContent(request);
-        Event event = findEvent(eventId);
-        User user = findUser(authentication);
+        Event event = requireEvent(eventRepository, eventId);
+        User user = requireUser(userRepository, authentication);
         LocalDateTime now = LocalDateTime.now();
 
         EventComment comment = new EventComment();
@@ -83,20 +90,13 @@ public class EventCommentController {
             @PathVariable Long commentId,
             @RequestBody CommentRequest request,
             Authentication authentication) {
-        findEvent(eventId);
+        requireEvent(eventRepository, eventId);
         String content = validateContent(request);
 
         EventComment comment = commentRepository
                 .findByIdAndUserUsername(commentId, authentication.getName())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Comentario no encontrado."));
-
-        if (!comment.getEvent().getId().equals(eventId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Comentario no encontrado.");
-        }
+                .filter(found -> belongsToEvent(found, eventId))
+                .orElseThrow(() -> notFound(COMMENT_NOT_FOUND));
 
         comment.setContent(content);
         comment.setUpdatedAt(LocalDateTime.now());
@@ -108,21 +108,22 @@ public class EventCommentController {
             @PathVariable Long eventId,
             @PathVariable Long commentId,
             Authentication authentication) {
-        findEvent(eventId);
+        requireEvent(eventRepository, eventId);
 
-        EventComment comment = commentRepository
-                .findByIdAndUserUsername(commentId, authentication.getName())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Comentario no encontrado."));
-
-        if (!comment.getEvent().getId().equals(eventId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Comentario no encontrado.");
-        }
+        EventComment comment = commentRepository.findById(commentId)
+                .filter(found -> belongsToEvent(found, eventId))
+                .filter(found -> isAdmin(authentication) || isAuthor(found, authentication))
+                .orElseThrow(() -> notFound(COMMENT_NOT_FOUND));
 
         commentRepository.delete(comment);
+    }
+
+    private static boolean belongsToEvent(EventComment comment, Long eventId) {
+        return comment.getEvent().getId().equals(eventId);
+    }
+
+    private static boolean isAuthor(EventComment comment, Authentication authentication) {
+        return comment.getUser().getUsername().equals(authentication.getName());
     }
 
     private String validateContent(CommentRequest request) {
@@ -144,29 +145,6 @@ public class EventCommentController {
                     "El comentario no puede superar los 1000 caracteres.");
         }
         return content;
-    }
-
-    private Event findEvent(Long eventId) {
-        return eventRepository.findById(eventId)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Evento no encontrado."));
-    }
-
-    private User findUser(Authentication authentication) {
-        if (authentication == null || authentication.getName() == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Usuario no autenticado.");
-        }
-
-        User user = userRepository.findByUsername(authentication.getName());
-        if (user == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Usuario no encontrado.");
-        }
-        return user;
     }
 
     private CommentResponse toCommentResponse(EventComment comment) {
