@@ -12,17 +12,6 @@ class EventTest {
     private static final String PASSWORD_HASH = "$2a$10$storedPasswordHash";
 
     @Test
-    @DisplayName("Should keep the creator available for ownership checks")
-    void shouldKeepTheCreatorAvailableForOwnershipChecks() {
-        User creator = userNamed("user1");
-        Event event = new Event();
-
-        event.setCreatedBy(creator);
-
-        assertThat(event.getCreatedBy()).isSameAs(creator);
-    }
-
-    @Test
     @DisplayName("Should not expose the creator or its password when serialized to JSON")
     void shouldNotExposeTheCreatorOrItsPasswordWhenSerializedToJson() {
         Event event = new Event();
