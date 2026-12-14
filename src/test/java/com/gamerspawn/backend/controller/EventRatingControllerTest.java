@@ -114,6 +114,80 @@ class EventRatingControllerTest {
         verify(ratingRepository, never()).save(any());
     }
 
+    @Test
+    @DisplayName("Should return the average, the total and the score of the authenticated user")
+    void shouldReturnTheAverageTheTotalAndTheScoreOfTheAuthenticatedUser() {
+        EventRating ownRating = new EventRating();
+        ownRating.setScore(5);
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(eventWithId(EVENT_ID)));
+        when(ratingRepository.findByEventIdAndUserUsername(EVENT_ID, "user1")).thenReturn(Optional.of(ownRating));
+        when(ratingRepository.findAverageScoreByEventId(EVENT_ID)).thenReturn(4.0);
+        when(ratingRepository.countByEventId(EVENT_ID)).thenReturn(3L);
+
+        assertThat(eventRatingController.getRating(EVENT_ID, user1)).isEqualTo(new RatingResponse(4.0, 3L, 5));
+    }
+
+    @Test
+    @DisplayName("Should return no personal score when the user has not rated the event")
+    void shouldReturnNoPersonalScoreWhenTheUserHasNotRatedTheEvent() {
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(eventWithId(EVENT_ID)));
+        when(ratingRepository.findByEventIdAndUserUsername(EVENT_ID, "user1")).thenReturn(Optional.empty());
+        when(ratingRepository.findAverageScoreByEventId(EVENT_ID)).thenReturn(null);
+        when(ratingRepository.countByEventId(EVENT_ID)).thenReturn(0L);
+
+        assertThat(eventRatingController.getRating(EVENT_ID, user1)).isEqualTo(new RatingResponse(null, 0L, null));
+    }
+
+    @Test
+    @DisplayName("Should not return the rating of an event that does not exist")
+    void shouldNotReturnTheRatingOfAnEventThatDoesNotExist() {
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> eventRatingController.getRating(EVENT_ID, user1))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verifyNoInteractions(ratingRepository);
+    }
+
+    @Test
+    @DisplayName("Should delete the user's own rating and return the recalculated average")
+    void shouldDeleteTheUsersOwnRatingAndReturnTheRecalculatedAverage() {
+        EventRating ownRating = new EventRating();
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(eventWithId(EVENT_ID)));
+        when(ratingRepository.findByEventIdAndUserUsername(EVENT_ID, "user1")).thenReturn(Optional.of(ownRating));
+        when(ratingRepository.findAverageScoreByEventId(EVENT_ID)).thenReturn(3.0);
+        when(ratingRepository.countByEventId(EVENT_ID)).thenReturn(1L);
+
+        RatingResponse response = eventRatingController.deleteRating(EVENT_ID, user1);
+
+        verify(ratingRepository).delete(ownRating);
+        assertThat(response).isEqualTo(new RatingResponse(3.0, 1L, null));
+    }
+
+    @Test
+    @DisplayName("Should not delete a rating the user never made")
+    void shouldNotDeleteARatingTheUserNeverMade() {
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(eventWithId(EVENT_ID)));
+        when(ratingRepository.findByEventIdAndUserUsername(EVENT_ID, "user1")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> eventRatingController.deleteRating(EVENT_ID, user1))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(ratingRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("Should not rate when the authenticated user no longer exists")
+    void shouldNotRateWhenTheAuthenticatedUserNoLongerExists() {
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(eventWithId(EVENT_ID)));
+        when(userRepository.findByUsername("user1")).thenReturn(null);
+
+        assertThatThrownBy(() -> eventRatingController.saveRating(EVENT_ID, new RatingRequest(4), user1))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+        verify(ratingRepository, never()).save(any());
+    }
+
     private Event eventWithId(Long id) {
         Event event = new Event();
         event.setId(id);

@@ -16,16 +16,19 @@ import com.gamerspawn.backend.entity.User;
 import com.gamerspawn.backend.repository.EventCommentRepository;
 import com.gamerspawn.backend.repository.EventRepository;
 import com.gamerspawn.backend.repository.UserRepository;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.web.server.ResponseStatusException;
 
 @ExtendWith(MockitoExtension.class)
@@ -48,6 +51,9 @@ class EventCommentControllerTest {
     private EventCommentController eventCommentController;
 
     private final Authentication user1 = new UsernamePasswordAuthenticationToken("user1", null);
+
+    private final Authentication admin = UsernamePasswordAuthenticationToken.authenticated(
+            "admin", null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
 
     @Test
     @DisplayName("Should update own comment with trimmed content")
@@ -102,6 +108,134 @@ class EventCommentControllerTest {
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         verifyNoInteractions(commentRepository);
+    }
+
+    @Test
+    @DisplayName("Should list the comments of an event with their authors")
+    void shouldListTheCommentsOfAnEventWithTheirAuthors() {
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(eventWithId(EVENT_ID)));
+        when(commentRepository.findByEventIdOrderByCreatedAtDesc(EVENT_ID))
+                .thenReturn(List.of(commentInEvent(EVENT_ID, "user2"), commentInEvent(EVENT_ID, "user1")));
+
+        List<CommentResponse> comments = eventCommentController.getComments(EVENT_ID);
+
+        assertThat(comments).extracting(CommentResponse::username).containsExactly("user2", "user1");
+        assertThat(comments).extracting(CommentResponse::content).containsOnly("Original comment");
+    }
+
+    @Test
+    @DisplayName("Should not list comments of an event that does not exist")
+    void shouldNotListCommentsOfAnEventThatDoesNotExist() {
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> eventCommentController.getComments(EVENT_ID))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verifyNoInteractions(commentRepository);
+    }
+
+    @Test
+    @DisplayName("Should publish comment with trimmed content, its author and the same creation and update time")
+    void shouldPublishCommentWithTrimmedContentItsAuthorAndTheSameCreationAndUpdateTime() {
+        Event event = eventWithId(EVENT_ID);
+        User author = new User();
+        author.setUsername("user1");
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(event));
+        when(userRepository.findByUsername("user1")).thenReturn(author);
+        when(commentRepository.save(any(EventComment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CommentResponse response = eventCommentController.createComment(
+                EVENT_ID, new CommentRequest("  Great event  "), user1);
+
+        ArgumentCaptor<EventComment> saved = ArgumentCaptor.forClass(EventComment.class);
+        verify(commentRepository).save(saved.capture());
+        assertThat(saved.getValue().getEvent()).isSameAs(event);
+        assertThat(saved.getValue().getUser()).isSameAs(author);
+        assertThat(saved.getValue().getCreatedAt()).isNotNull().isEqualTo(saved.getValue().getUpdatedAt());
+        assertThat(response.content()).isEqualTo("Great event");
+        assertThat(response.username()).isEqualTo("user1");
+    }
+
+    @Test
+    @DisplayName("Should reject comment longer than 1000 characters before touching the database")
+    void shouldRejectCommentLongerThan1000CharactersBeforeTouchingTheDatabase() {
+        assertThatThrownBy(() -> eventCommentController.createComment(
+                EVENT_ID, new CommentRequest("a".repeat(1001)), user1))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(eventRepository, userRepository, commentRepository);
+    }
+
+    @Test
+    @DisplayName("Should reject a missing comment body or content")
+    void shouldRejectAMissingCommentBodyOrContent() {
+        assertThatThrownBy(() -> eventCommentController.createComment(EVENT_ID, null, user1))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> eventCommentController.createComment(EVENT_ID, new CommentRequest(null), user1))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(commentRepository);
+    }
+
+    @Test
+    @DisplayName("Should not publish comment without an authenticated user")
+    void shouldNotPublishCommentWithoutAnAuthenticatedUser() {
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(eventWithId(EVENT_ID)));
+
+        assertThatThrownBy(() -> eventCommentController.createComment(
+                EVENT_ID, new CommentRequest("Great event"), null))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+        verifyNoInteractions(commentRepository);
+    }
+
+    @Test
+    @DisplayName("Should let the author delete their own comment")
+    void shouldLetTheAuthorDeleteTheirOwnComment() {
+        EventComment comment = commentInEvent(EVENT_ID, "user1");
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(eventWithId(EVENT_ID)));
+        when(commentRepository.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
+
+        eventCommentController.deleteComment(EVENT_ID, COMMENT_ID, user1);
+
+        verify(commentRepository).delete(comment);
+    }
+
+    @Test
+    @DisplayName("Should let an admin delete any comment to moderate offensive content")
+    void shouldLetAnAdminDeleteAnyCommentToModerateOffensiveContent() {
+        EventComment comment = commentInEvent(EVENT_ID, "user2");
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(eventWithId(EVENT_ID)));
+        when(commentRepository.findById(COMMENT_ID)).thenReturn(Optional.of(comment));
+
+        eventCommentController.deleteComment(EVENT_ID, COMMENT_ID, admin);
+
+        verify(commentRepository).delete(comment);
+    }
+
+    @Test
+    @DisplayName("Should not let a regular user delete a comment written by someone else")
+    void shouldNotLetARegularUserDeleteACommentWrittenBySomeoneElse() {
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(eventWithId(EVENT_ID)));
+        when(commentRepository.findById(COMMENT_ID)).thenReturn(Optional.of(commentInEvent(EVENT_ID, "user2")));
+
+        assertThatThrownBy(() -> eventCommentController.deleteComment(EVENT_ID, COMMENT_ID, user1))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(commentRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("Should not delete a comment through another event, even as admin")
+    void shouldNotDeleteACommentThroughAnotherEventEvenAsAdmin() {
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(eventWithId(EVENT_ID)));
+        when(commentRepository.findById(COMMENT_ID)).thenReturn(Optional.of(commentInEvent(OTHER_EVENT_ID, "user2")));
+
+        assertThatThrownBy(() -> eventCommentController.deleteComment(EVENT_ID, COMMENT_ID, admin))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        verify(commentRepository, never()).delete(any());
     }
 
     private Event eventWithId(Long id) {
