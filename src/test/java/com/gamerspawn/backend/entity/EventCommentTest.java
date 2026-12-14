@@ -2,33 +2,38 @@ package com.gamerspawn.backend.entity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.LocalDateTime;
+import jakarta.persistence.Column;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class EventCommentTest {
 
+    private static final int MAX_COMMENT_LENGTH = 1000;
+
     @Test
-    @DisplayName("Should keep content, author, event and dates assigned to the comment")
-    void shouldKeepContentAuthorEventAndDatesAssignedToTheComment() {
-        Event event = new Event();
-        User author = new User();
-        LocalDateTime createdAt = LocalDateTime.of(2026, 12, 1, 10, 0);
-        LocalDateTime updatedAt = createdAt.plusMinutes(5);
-        EventComment comment = new EventComment();
+    @DisplayName("Should store up to 1000 characters, the same limit the comment validation accepts")
+    void shouldStoreUpTo1000CharactersTheSameLimitTheCommentValidationAccepts() throws NoSuchFieldException {
+        Column content = EventComment.class.getDeclaredField("content").getAnnotation(Column.class);
 
-        comment.setId(10L);
-        comment.setEvent(event);
-        comment.setUser(author);
-        comment.setContent("Great event");
-        comment.setCreatedAt(createdAt);
-        comment.setUpdatedAt(updatedAt);
+        assertThat(content.length()).isEqualTo(MAX_COMMENT_LENGTH);
+        assertThat(content.nullable()).isFalse();
+    }
 
-        assertThat(comment.getId()).isEqualTo(10L);
-        assertThat(comment.getEvent()).isSameAs(event);
-        assertThat(comment.getUser()).isSameAs(author);
-        assertThat(comment.getContent()).isEqualTo("Great event");
-        assertThat(comment.getCreatedAt()).isEqualTo(createdAt);
-        assertThat(comment.getUpdatedAt()).isEqualTo(updatedAt);
+    @Test
+    @DisplayName("Should tie every comment to an event and to its author")
+    void shouldTieEveryCommentToAnEventAndToItsAuthor() throws NoSuchFieldException {
+        assertThat(EventComment.class.getDeclaredField("event").getAnnotation(ManyToOne.class).optional()).isFalse();
+        assertThat(EventComment.class.getDeclaredField("event").getAnnotation(JoinColumn.class).nullable()).isFalse();
+        assertThat(EventComment.class.getDeclaredField("user").getAnnotation(ManyToOne.class).optional()).isFalse();
+        assertThat(EventComment.class.getDeclaredField("user").getAnnotation(JoinColumn.class).nullable()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Should keep creation and update dates mandatory to track edits")
+    void shouldKeepCreationAndUpdateDatesMandatoryToTrackEdits() throws NoSuchFieldException {
+        assertThat(EventComment.class.getDeclaredField("createdAt").getAnnotation(Column.class).nullable()).isFalse();
+        assertThat(EventComment.class.getDeclaredField("updatedAt").getAnnotation(Column.class).nullable()).isFalse();
     }
 }
