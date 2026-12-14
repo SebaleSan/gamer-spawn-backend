@@ -167,6 +167,21 @@ class EventCommentControllerTest {
     }
 
     @Test
+    @DisplayName("Should accept a comment of exactly 1000 characters")
+    void shouldAcceptACommentOfExactly1000Characters() {
+        User author = new User();
+        author.setUsername("user1");
+        when(eventRepository.findById(EVENT_ID)).thenReturn(Optional.of(eventWithId(EVENT_ID)));
+        when(userRepository.findByUsername("user1")).thenReturn(author);
+        when(commentRepository.save(any(EventComment.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        CommentResponse response = eventCommentController.createComment(
+                EVENT_ID, new CommentRequest("a".repeat(1000)), user1);
+
+        assertThat(response.content()).hasSize(1000);
+    }
+
+    @Test
     @DisplayName("Should reject a missing comment body or content")
     void shouldRejectAMissingCommentBodyOrContent() {
         assertThatThrownBy(() -> eventCommentController.createComment(EVENT_ID, null, user1))

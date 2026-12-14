@@ -99,12 +99,22 @@ class EventMediaControllerTest {
     }
 
     @Test
-    @DisplayName("Should reject media urls that are blank or too long")
-    void shouldRejectMediaUrlsThatAreBlankOrTooLong() {
+    @DisplayName("Should accept a url of exactly 500 characters and reject one character more")
+    void shouldAcceptAUrlOfExactly500CharactersAndRejectOneCharacterMore() {
+        String prefix = "https://example.com/";
+        String longestAllowed = prefix + "a".repeat(500 - prefix.length());
+
+        assertThat(EventMediaController.normalizeUrl(MediaType.PHOTO, longestAllowed)).hasSize(500);
+        assertThatThrownBy(() -> EventMediaController.normalizeUrl(MediaType.PHOTO, longestAllowed + "a"))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    @DisplayName("Should reject a blank media url")
+    void shouldRejectABlankMediaUrl() {
         assertThatThrownBy(() -> EventMediaController.normalizeUrl(MediaType.PHOTO, " "))
-                .isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> EventMediaController.normalizeUrl(MediaType.PHOTO, "https://example.com/" + "a".repeat(500)))
-                .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test
