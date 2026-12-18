@@ -90,6 +90,7 @@ class EventRatingControllerTest {
         verify(ratingRepository).save(existingRating);
         assertThat(existingRating.getScore()).isEqualTo(5);
         assertThat(existingRating.getCreatedAt()).isEqualTo(originalCreation);
+        assertThat(existingRating.getUpdatedAt()).isAfter(originalCreation);
     }
 
     @ParameterizedTest(name = "score = {0}")
@@ -198,5 +199,14 @@ class EventRatingControllerTest {
         User user = new User();
         user.setUsername(username);
         return user;
+    }
+
+    @Test
+    @DisplayName("Should reject a rating request without body")
+    void shouldRejectARatingRequestWithoutBody() {
+        assertThatThrownBy(() -> eventRatingController.saveRating(EVENT_ID, null, user1))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(eventRepository, ratingRepository, userRepository);
     }
 }

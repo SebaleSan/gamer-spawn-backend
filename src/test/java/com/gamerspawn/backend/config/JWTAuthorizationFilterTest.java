@@ -107,4 +107,46 @@ class JWTAuthorizationFilterTest {
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         verify(filterChain, never()).doFilter(any(), any());
     }
+
+    @Test
+    @DisplayName("Should ignore authorization header that does not use the Bearer scheme")
+    void shouldIgnoreAuthorizationHeaderThatDoesNotUseTheBearerScheme() throws Exception {
+        String token = new JWTAuthenticationConfig(SECRET).getJWTToken(admin);
+        request.addHeader("Authorization", "Basic " + token);
+
+        filter.doFilterInternal(request, response, filterChain);
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    @DisplayName("Should not authenticate a valid token whose authorities claim is not a list")
+    void shouldNotAuthenticateAValidTokenWhoseAuthoritiesClaimIsNotAList() throws Exception {
+        String token = Jwts.builder()
+                .subject("admin")
+                .claim("authorities", "ROLE_ADMIN")
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000L))
+                .signWith((SecretKey) Constants.getSigningKey(SECRET))
+                .compact();
+        request.addHeader("Authorization", "Bearer " + token);
+
+        filter.doFilterInternal(request, response, filterChain);
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        verify(filterChain).doFilter(request, response);
+    }
+
+    @Test
+    @DisplayName("Should reject a malformed token")
+    void shouldRejectAMalformedToken() throws Exception {
+        request.addHeader("Authorization", "Bearer not-a-jwt");
+
+        filter.doFilterInternal(request, response, filterChain);
+
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.FORBIDDEN.value());
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        verify(filterChain, never()).doFilter(any(), any());
+    }
 }
