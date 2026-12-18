@@ -27,14 +27,6 @@ public class User implements UserDetails {
     private String password;
     private String role;
 
-    public Long getId() {
-        return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
-    }
-
     @Override
     public String getUsername() {
         return username;
