@@ -155,12 +155,12 @@ class EventControllerTest {
         when(eventRepository.save(any(Event.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         Event event = eventController.createEvent(
-                requestWith("  Retro Night  ", "presencial", " Retro Club ", "https://example.com/poster.jpg"), user1);
+                requestWith("  Retro Night  ", "presencial", " Retro Club ", "https://i.imgur.com/poster.jpg"), user1);
 
         assertThat(event.getTitle()).isEqualTo("Retro Night");
         assertThat(event.getModality()).isEqualTo("PRESENCIAL");
         assertThat(event.getOrganizer()).isEqualTo("Retro Club");
-        assertThat(event.getImageUrl()).isEqualTo("https://example.com/poster.jpg");
+        assertThat(event.getImageUrl()).isEqualTo("https://i.imgur.com/poster.jpg");
         assertThat(event.getAccessLink()).isNull();
     }
 
@@ -208,7 +208,19 @@ class EventControllerTest {
         when(userRepository.findByUsername("user1")).thenReturn(userNamed("user1"));
 
         assertThatThrownBy(() -> eventController.createEvent(
-                requestWith("Jam", "online", null, "https://example.com/a.jpg');background:url('x"), user1))
+                requestWith("Jam", "online", null, "https://i.imgur.com/a.jpg');background:url('x"), user1))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verify(eventRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Should not create event with an image hosted outside the allowed image hosts")
+    void shouldNotCreateEventWithAnImageHostedOutsideTheAllowedImageHosts() {
+        when(userRepository.findByUsername("user1")).thenReturn(userNamed("user1"));
+
+        assertThatThrownBy(() -> eventController.createEvent(
+                requestWith("Jam", "online", null, "https://example.com/poster.jpg"), user1))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
         verify(eventRepository, never()).save(any());

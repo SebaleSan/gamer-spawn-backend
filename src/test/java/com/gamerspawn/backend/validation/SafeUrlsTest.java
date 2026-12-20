@@ -12,25 +12,45 @@ import org.springframework.web.server.ResponseStatusException;
 
 class SafeUrlsTest {
 
-    @Test
-    void acceptsPlainHttpsImageUrl() {
-        assertThat(SafeUrls.requireCssSafeHttps("https://example.com/banner.jpg", 255))
-                .isEqualTo("https://example.com/banner.jpg");
+    @ParameterizedTest
+    @ValueSource(strings = {"https://i.imgur.com/banner.jpg", "https://IMAGES.UNSPLASH.COM/photo-1"})
+    void acceptsImagesFromAllowedHosts(String url) {
+        assertThat(SafeUrls.requireCssSafeImageUrl(url, 255)).isEqualTo(url);
+        assertThat(SafeUrls.requireImageUrl(url, 255)).isEqualTo(url);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "https://example.com/banner.jpg",
+            "https://i.imgur.com.evil.com/banner.jpg",
+            "https://evil.com/i.imgur.com/banner.jpg",
+            "https://i.imgur.com:8443/banner.jpg"
+    })
+    void rejectsImagesFromOtherHostsOrPorts(String url) {
+        assertThatThrownBy(() -> SafeUrls.requireImageUrl(url, 255))
+                .as(url)
+                .isInstanceOfSatisfying(ResponseStatusException.class, exception -> {
+                    assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.getReason())
+                            .isEqualTo("La imagen debe ser un enlace de i.imgur.com o images.unsplash.com.");
+                });
     }
 
     @Test
     void rejectsUrlsThatCouldBreakOutOfCssUrl() {
         String[] invalid = {
-                "https://example.com/a.jpg);background:red",
-                "https://example.com/a.jpg'",
-                "https://example.com/a(1).jpg",
-                "https://example.com/a.jpg;color:red",
+                "https://i.imgur.com/a.jpg);background:red",
+                "https://i.imgur.com/a.jpg'",
+                "https://i.imgur.com/a(1).jpg",
+                "https://i.imgur.com/a.jpg;color:red",
         };
 
         for (String url : invalid) {
-            assertThatThrownBy(() -> SafeUrls.requireCssSafeHttps(url, 255))
+            assertThatThrownBy(() -> SafeUrls.requireCssSafeImageUrl(url, 255))
                     .as(url)
-                    .isInstanceOf(ResponseStatusException.class);
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            exception -> assertThat(exception.getReason())
+                                    .isEqualTo("La URL contiene caracteres no permitidos."));
         }
     }
 

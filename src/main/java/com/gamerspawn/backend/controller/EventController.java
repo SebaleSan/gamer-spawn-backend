@@ -173,7 +173,7 @@ public class EventController {
             return null;
         }
         return usedInCss
-                ? SafeUrls.requireCssSafeHttps(value, MAX_TEXT_LENGTH)
+                ? SafeUrls.requireCssSafeImageUrl(value, MAX_TEXT_LENGTH)
                 : SafeUrls.requireHttps(value, MAX_TEXT_LENGTH).toString();
     }
 }

@@ -2,11 +2,15 @@ package com.gamerspawn.backend.validation;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 public final class SafeUrls {
+
+    public static final List<String> IMAGE_HOSTS = List.of("i.imgur.com", "images.unsplash.com");
 
     private static final Pattern CSS_UNSAFE_CHARACTERS = Pattern.compile("[()'\"\\\\;\\s]");
 
@@ -38,8 +42,16 @@ public final class SafeUrls {
         return uri;
     }
 
-    public static String requireCssSafeHttps(String rawUrl, int maxLength) {
-        String url = requireHttps(rawUrl, maxLength).toString();
+    public static String requireImageUrl(String rawUrl, int maxLength) {
+        URI uri = requireHttps(rawUrl, maxLength);
+        if (!IMAGE_HOSTS.contains(uri.getHost().toLowerCase(Locale.ROOT)) || uri.getPort() != -1) {
+            throw badRequest("La imagen debe ser un enlace de " + String.join(" o ", IMAGE_HOSTS) + ".");
+        }
+        return uri.toString();
+    }
+
+    public static String requireCssSafeImageUrl(String rawUrl, int maxLength) {
+        String url = requireImageUrl(rawUrl, maxLength);
         if (CSS_UNSAFE_CHARACTERS.matcher(url).find()) {
             throw badRequest("La URL contiene caracteres no permitidos.");
         }

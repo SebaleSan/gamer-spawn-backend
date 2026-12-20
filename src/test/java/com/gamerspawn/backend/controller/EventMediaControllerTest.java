@@ -41,7 +41,7 @@ class EventMediaControllerTest {
 
     private static final Long EVENT_ID = 1L;
     private static final Long MEDIA_ID = 20L;
-    private static final String PHOTO_URL = "https://example.com/a.jpg";
+    private static final String PHOTO_URL = "https://i.imgur.com/a.jpg";
     private static final String EMBED = "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ";
 
     @Mock
@@ -85,6 +85,7 @@ class EventMediaControllerTest {
             "PHOTO, javascript:alert(1)",
             "PHOTO, data:image/png;base64,AAAA",
             "PHOTO, http://example.com/a.jpg",
+            "PHOTO, https://example.com/a.jpg",
             "PHOTO, https://user@example.com/a.jpg",
             "VIDEO, https://vimeo.com/123456",
             "VIDEO, https://www.youtube.com/watch?v=short",
@@ -101,7 +102,7 @@ class EventMediaControllerTest {
     @Test
     @DisplayName("Should accept a url of exactly 500 characters and reject one character more")
     void shouldAcceptAUrlOfExactly500CharactersAndRejectOneCharacterMore() {
-        String prefix = "https://example.com/";
+        String prefix = "https://i.imgur.com/";
         String longestAllowed = prefix + "a".repeat(500 - prefix.length());
 
         assertThat(EventMediaController.normalizeUrl(MediaType.PHOTO, longestAllowed)).hasSize(500);
