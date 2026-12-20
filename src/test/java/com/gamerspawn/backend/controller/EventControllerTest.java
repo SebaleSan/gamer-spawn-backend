@@ -259,4 +259,16 @@ class EventControllerTest {
         user.setUsername(username);
         return user;
     }
+
+    @Test
+    @DisplayName("Should store blank optional links as empty instead of validating them")
+    void shouldStoreBlankOptionalLinksAsEmptyInsteadOfValidatingThem() {
+        when(userRepository.findByUsername("user1")).thenReturn(userNamed("user1"));
+        when(eventRepository.save(any(Event.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Event event = eventController.createEvent(requestWith("Retro Night", "online", null, "   "), user1);
+
+        assertThat(event.getImageUrl()).isNull();
+        assertThat(event.getAccessLink()).isNull();
+    }
 }

@@ -121,7 +121,7 @@ public class EventMediaController {
 
     private static String extractYoutubeId(URI uri) {
         String host = uri.getHost().toLowerCase(Locale.ROOT);
-        String path = uri.getPath() == null ? "" : uri.getPath();
+        String path = uri.getPath();
         String videoId = null;
 
         if (host.equals("youtu.be") && path.length() > 1) {

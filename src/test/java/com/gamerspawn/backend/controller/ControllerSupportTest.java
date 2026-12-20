@@ -2,6 +2,7 @@ package com.gamerspawn.backend.controller;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -72,5 +74,16 @@ class ControllerSupportTest {
 
         assertThat(ControllerSupport.isAdmin(admin)).isTrue();
         assertThat(ControllerSupport.isAdmin(userNamedAdmin)).isFalse();
+    }
+
+    @Test
+    @DisplayName("Should reject an authentication without a user name before querying users")
+    void shouldRejectAnAuthenticationWithoutAUserNameBeforeQueryingUsers() {
+        Authentication anonymous = mock(Authentication.class);
+
+        assertThatThrownBy(() -> ControllerSupport.requireUser(userRepository, anonymous))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED));
+        verifyNoInteractions(userRepository);
     }
 }

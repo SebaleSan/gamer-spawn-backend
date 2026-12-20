@@ -1,12 +1,16 @@
 package com.gamerspawn.backend.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.gamerspawn.backend.entity.Event;
@@ -14,14 +18,21 @@ import com.gamerspawn.backend.entity.User;
 import com.gamerspawn.backend.repository.EventMediaRepository;
 import com.gamerspawn.backend.repository.EventRepository;
 import com.gamerspawn.backend.repository.UserRepository;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.MockedConstruction;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -53,7 +64,7 @@ class DataSeederTest {
                 "admin-secret",
                 "user1-secret",
                 "user2-secret");
-        when(eventRepository.save(any(Event.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        lenient().when(eventRepository.save(any(Event.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
 
     @Test
@@ -99,5 +110,60 @@ class DataSeederTest {
         verify(eventRepository).save(existingEvent);
         assertThat(existingEvent.getId()).isEqualTo(3L);
         assertThat(existingEvent.getDescription()).isNotEqualTo("Old description");
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    @DisplayName("Should refuse to create a seed user without a configured password")
+    void shouldRefuseToCreateASeedUserWithoutAConfiguredPassword(String missingPassword) {
+        DataSeeder seeder = new DataSeeder(
+                userRepository,
+                eventRepository,
+                eventMediaRepository,
+                passwordEncoder,
+                JsonMapper.builder().build(),
+                missingPassword,
+                "user1-secret",
+                "user2-secret");
+
+        assertThatThrownBy(() -> seeder.run(null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("admin");
+        verify(userRepository, never()).save(any());
+        verifyNoInteractions(passwordEncoder, eventRepository, eventMediaRepository);
+    }
+
+    @Test
+    @DisplayName("Should create one photo per seeded event when it is missing")
+    void shouldCreateOnePhotoPerSeededEventWhenItIsMissing() {
+        dataSeeder.run(null);
+
+        verify(eventRepository, times(7)).save(any(Event.class));
+        verify(eventMediaRepository, times(7)).save(any());
+    }
+
+    @Test
+    @DisplayName("Should not duplicate seeded photos that already exist")
+    void shouldNotDuplicateSeededPhotosThatAlreadyExist() {
+        when(eventMediaRepository.existsByEventIdAndUrl(any(), anyString())).thenReturn(true);
+
+        dataSeeder.run(null);
+
+        verify(eventRepository, times(7)).save(any(Event.class));
+        verify(eventMediaRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Should fail with a clear error when the seed events file cannot be read")
+    void shouldFailWithAClearErrorWhenTheSeedEventsFileCannotBeRead() {
+        try (MockedConstruction<ClassPathResource> ignored = mockConstruction(ClassPathResource.class,
+                (resource, context) -> when(resource.getInputStream()).thenThrow(new IOException("disk error")))) {
+            assertThatThrownBy(() -> dataSeeder.run(null))
+                    .isInstanceOf(UncheckedIOException.class)
+                    .hasMessageContaining("seed/events.json")
+                    .hasRootCauseMessage("disk error");
+        }
+        verify(eventRepository, never()).save(any());
     }
 }
