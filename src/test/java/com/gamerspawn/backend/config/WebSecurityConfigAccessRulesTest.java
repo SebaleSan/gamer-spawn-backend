@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.gamerspawn.backend.controller.EventController;
@@ -60,6 +61,20 @@ class WebSecurityConfigAccessRulesTest {
 
         mockMvc.perform(get("/api/events"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("Should send a restrictive content security policy on every response")
+    void shouldSendARestrictiveContentSecurityPolicyOnEveryResponse() throws Exception {
+        when(eventRepository.findAllByOrderByEventDateAsc()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/events"))
+                .andExpect(header().string("Content-Security-Policy",
+                        "default-src 'none'; frame-ancestors 'none'; form-action 'none'"));
+        mockMvc.perform(get("/api/private/events"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Content-Security-Policy",
+                        "default-src 'none'; frame-ancestors 'none'; form-action 'none'"));
     }
 
     @Test

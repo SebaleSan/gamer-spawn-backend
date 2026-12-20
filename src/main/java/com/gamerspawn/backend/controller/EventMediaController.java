@@ -111,12 +111,10 @@ public class EventMediaController {
     }
 
     static String normalizeUrl(MediaType type, String rawUrl) {
-        URI uri = SafeUrls.requireHttps(rawUrl, MAX_URL_LENGTH);
-
         if (type == MediaType.VIDEO) {
-            return YOUTUBE_EMBED_URL + extractYoutubeId(uri);
+            return YOUTUBE_EMBED_URL + extractYoutubeId(SafeUrls.requireHttps(rawUrl, MAX_URL_LENGTH));
         }
-        return uri.toString();
+        return SafeUrls.requireImageUrl(rawUrl, MAX_URL_LENGTH);
     }
 
     private static String extractYoutubeId(URI uri) {
